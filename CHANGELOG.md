@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.3.0](https://github.com/sinemacula/.github/compare/v3.2.0...v3.3.0) (2026-12-07)
+
+
+### Features
+
+* add a reusable Lighthouse CI workflow for web repositories ([#115](https://github.com/sinemacula/.github/issues/115)) ([b1c3a82](https://github.com/sinemacula/.github/commit/b1c3a829da6c03a6e889af9b660afb8a104e5218))
+
 ## [3.2.0](https://github.com/sinemacula/.github/compare/v3.1.0...v3.2.0) (2026-11-17)
 
 
