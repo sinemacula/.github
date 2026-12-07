@@ -1,0 +1,246 @@
+# ==============================================================================
+# REUSABLE WORKFLOW: Node Lighthouse
+# ==============================================================================
+# Lighthouse CI for Sine Macula web repositories: builds the site, serves it,
+# and runs `npm run test:lighthouse` across one or more shards, with one check
+# that passes when every shard passes.
+#
+# Assertions are NOT inputs - they live in each repository's lighthouserc,
+# which follows one policy: five runs judged on their median; facts such as
+# byte budgets, accessibility, best practices and SEO fail the check; timings,
+# which vary with the runner's speed, warn. The lighthouserc also sets
+# `chromePath` to Playwright's Chromium, which this workflow installs, so the
+# lockfile pins the browser as it pins Lighthouse.
+#
+# A site lhci serves itself (`staticDistDir`) needs only the build. A site
+# served another way, such as a container, passes `start-command`, which runs
+# in the background, and `ready-url`, which answers once it is up.
+#
+# Each shard sees `LIGHTHOUSE_SHARD` as `n/total`, for the lighthouserc to
+# audit its share of the pages; with one shard it is `1/1`.
+#
+# The jobs inherit the caller's permissions: grant `contents: read`, and
+# `id-token: write` for a CodeArtifact sign-in. The build sees the registry
+# token as NODE_AUTH_TOKEN, for a container build's secret.
+# ==============================================================================
+name: Node Lighthouse
+
+# ==============================================================================
+# TRIGGER
+# ==============================================================================
+on:
+    workflow_call:
+        inputs:
+            runner:
+                description: Runner label for the audit shards
+                type: string
+                required: false
+                default: ubuntu-latest
+            shards:
+                description: JSON array of shard numbers, one job each, such as [1, 2, 3]
+                type: string
+                required: false
+                default: '[1]'
+            build-command:
+                description: Builds the site to audit
+                type: string
+                required: false
+                default: npm run build
+            start-command:
+                description: >-
+                    Serves the built site, run in the background. Empty when lhci serves the build itself through
+                    `staticDistDir`.
+                type: string
+                required: false
+                default: ''
+            ready-url:
+                description: Answers once `start-command` is serving. Required with `start-command`.
+                type: string
+                required: false
+                default: ''
+            registry-url:
+                description: >-
+                    Registry URL a scoped package installs from, such as https://npm.pkg.github.com. Empty installs
+                    from the public registry only.
+                type: string
+                required: false
+                default: ''
+            registry-scope:
+                description: The package scope `registry-url` serves, such as @example. Used only with `registry-url`.
+                type: string
+                required: false
+                default: ''
+            codeartifact-role:
+                description: >-
+                    ARN of the IAM role each install assumes through OIDC to get a token for an AWS CodeArtifact
+                    `registry-url`, in place of `registry-token`. Empty skips the sign-in.
+                type: string
+                required: false
+                default: ''
+            codeartifact-region:
+                description: AWS Region of the CodeArtifact domain. Used only with `codeartifact-role`.
+                type: string
+                required: false
+                default: ''
+            codeartifact-domain:
+                description: CodeArtifact domain that holds `registry-url`. Used only with `codeartifact-role`.
+                type: string
+                required: false
+                default: ''
+            codeartifact-domain-owner:
+                description: AWS account ID that owns `codeartifact-domain`. Used only with `codeartifact-role`.
+                type: string
+                required: false
+                default: ''
+        secrets:
+            registry-token:
+                description: >-
+                    Token the install authenticates to `registry-url` with. A GitHub Packages caller passes its
+                    GITHUB_TOKEN, which reads packages when the caller grants `packages: read`.
+                required: false
+
+# ==============================================================================
+# ENVIRONMENT
+# ==============================================================================
+# A stalled cache download otherwise holds a job for ten minutes before it
+# falls back to a normal install; one minute makes it fall back quickly.
+# ==============================================================================
+env:
+    SEGMENT_DOWNLOAD_TIMEOUT_MINS: 1
+
+# ==============================================================================
+# DEFAULTS
+# ==============================================================================
+defaults:
+    run:
+        shell: bash
+
+jobs:
+
+    # ==========================================================================
+    # JOB: AUDIT SHARD
+    # ==========================================================================
+    audit-shard:
+        name: Audit shard ${{ matrix.shard }}
+        runs-on: ${{ inputs.runner }}
+        timeout-minutes: 20
+
+        strategy:
+            fail-fast: false
+            matrix:
+                shard: ${{ fromJSON(inputs.shards) }}
+
+        steps:
+            -   name: Checkout
+                uses: actions/checkout@v7
+                with:
+                    persist-credentials: false
+
+            -   name: Setup Node.js
+                uses: actions/setup-node@v7
+                with:
+                    node-version-file: .nvmrc
+                    cache: npm
+                    registry-url: ${{ inputs.registry-url }}
+                    scope: ${{ inputs.registry-scope }}
+
+            -   name: Assume the CodeArtifact role
+                id: aws
+                if: ${{ inputs.codeartifact-role != '' }}
+                uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
+                with:
+                    role-to-assume: ${{ inputs.codeartifact-role }}
+                    aws-region: ${{ inputs.codeartifact-region }}
+                    output-credentials: true
+                    output-env-credentials: false
+
+            -   name: Get a CodeArtifact token
+                id: codeartifact
+                if: ${{ inputs.codeartifact-role != '' }}
+                env:
+                    AWS_ACCESS_KEY_ID: ${{ steps.aws.outputs.aws-access-key-id }}
+                    AWS_SECRET_ACCESS_KEY: ${{ steps.aws.outputs.aws-secret-access-key }}
+                    AWS_SESSION_TOKEN: ${{ steps.aws.outputs.aws-session-token }}
+                    AWS_REGION: ${{ inputs.codeartifact-region }}
+                    DOMAIN: ${{ inputs.codeartifact-domain }}
+                    DOMAIN_OWNER: ${{ inputs.codeartifact-domain-owner }}
+                run: |
+                    token=$(aws codeartifact get-authorization-token --domain "$DOMAIN" --domain-owner "$DOMAIN_OWNER" \
+                        --duration-seconds 0 --query authorizationToken --output text)
+                    echo "::add-mask::$token"
+                    echo "token=$token" >> "$GITHUB_OUTPUT"
+
+            -   name: Install dependencies
+                env:
+                    NODE_AUTH_TOKEN: ${{ steps.codeartifact.outputs.token || secrets.registry-token }}
+                run: npm ci
+
+            -   name: Install Chromium
+                run: npx playwright install --with-deps chromium
+
+            -   name: Build
+                env:
+                    NODE_AUTH_TOKEN: ${{ steps.codeartifact.outputs.token || secrets.registry-token }}
+                    BUILD_COMMAND: ${{ inputs.build-command }}
+                run: bash -c "$BUILD_COMMAND"
+
+            -   name: Start the site
+                if: ${{ inputs.start-command != '' }}
+                env:
+                    START_COMMAND: ${{ inputs.start-command }}
+                    READY_URL: ${{ inputs.ready-url }}
+                run: |
+                    [ -n "$READY_URL" ] || { echo "::error::start-command needs a ready-url."; exit 1; }
+                    nohup bash -c "$START_COMMAND" > "$RUNNER_TEMP/site.log" 2>&1 &
+                    for _ in $(seq 60); do
+                        curl -fsk -o /dev/null "$READY_URL" && exit 0
+                        sleep 1
+                    done
+                    echo "::error::The site did not answer at $READY_URL within a minute."
+                    exit 1
+
+            -   name: Audit
+                env:
+                    LIGHTHOUSE_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+                run: npm run test:lighthouse
+
+            -   name: Show the site's log
+                if: ${{ failure() && inputs.start-command != '' }}
+                run: cat "$RUNNER_TEMP/site.log"
+
+            -   name: Upload Lighthouse reports
+                if: ${{ always() }}
+                uses: actions/upload-artifact@v7
+                with:
+                    name: lighthouse-reports-${{ matrix.shard }}
+                    path: build/lighthouse/
+                    retention-days: 14
+
+            # A crash in collect skips the export to build/lighthouse; the runs it finished are kept here.
+            -   name: Upload collected runs
+                if: ${{ failure() }}
+                uses: actions/upload-artifact@v7
+                with:
+                    name: lighthouse-collected-${{ matrix.shard }}
+                    path: .lighthouseci/
+                    include-hidden-files: true
+                    retention-days: 14
+
+    # ==========================================================================
+    # JOB: AUDIT
+    # ==========================================================================
+    # The check a ruleset requires: passes only when every shard passed, so a
+    # failed, cancelled or skipped shard fails it.
+    audit:
+        name: Audit (Lighthouse CI)
+        needs: audit-shard
+        if: ${{ always() }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+
+        steps:
+            -   name: Check the shards
+                env:
+                    SHARDS: ${{ needs.audit-shard.result }}
+                run: |
+                    [ "$SHARDS" = success ] || { echo "::error::Lighthouse shards: $SHARDS"; exit 1; }
