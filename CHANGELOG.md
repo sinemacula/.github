@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.3.1](https://github.com/sinemacula/.github/compare/v3.3.0...v3.3.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* install the latest PHP patch whatever the runner image holds ([#117](https://github.com/sinemacula/.github/issues/117)) ([57e37ba](https://github.com/sinemacula/.github/commit/57e37ba568de14e5beb8b3b12c1c74b53adbf13d))
+
 ## [3.3.0](https://github.com/sinemacula/.github/compare/v3.2.0...v3.3.0) (2026-12-07)
 
 
