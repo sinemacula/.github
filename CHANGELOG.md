@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.3.2](https://github.com/sinemacula/.github/compare/v3.3.1...v3.3.2) (2026-12-08)
+
+
+### Performance Improvements
+
+* take PHP from prebuilt builds on Blacksmith and Depot runners ([#120](https://github.com/sinemacula/.github/issues/120)) ([897d1ce](https://github.com/sinemacula/.github/commit/897d1cea34a1de517c88e9e2b70b95e57d47fed1))
+
 ## [3.3.1](https://github.com/sinemacula/.github/compare/v3.3.0...v3.3.1) (2026-12-08)
 
 
