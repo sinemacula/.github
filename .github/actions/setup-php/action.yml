@@ -29,8 +29,12 @@ inputs:
 runs:
     using: composite
     steps:
+        # Installs the latest patch even where the runner image already holds an
+        # older one, such as the distribution's PHP on non-GitHub runners.
         -   name: Setup PHP
             uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+            env:
+                update: true
             with:
                 php-version: ${{ inputs.php-version }}
                 extensions: ${{ inputs.extensions }}
