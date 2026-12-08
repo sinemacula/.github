@@ -30,11 +30,14 @@ runs:
     using: composite
     steps:
         # Installs the latest patch even where the runner image already holds an
-        # older one, such as the distribution's PHP on non-GitHub runners.
+        # older one, such as the distribution's PHP on non-GitHub runners. On
+        # Blacksmith and Depot runners, takes PHP from the prebuilt builds that
+        # GitHub-hosted runners use rather than installing it with apt.
         -   name: Setup PHP
             uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
             env:
                 update: true
+                use_builds_cache: true
             with:
                 php-version: ${{ inputs.php-version }}
                 extensions: ${{ inputs.extensions }}
