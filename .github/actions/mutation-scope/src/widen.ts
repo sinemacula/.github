@@ -75,11 +75,16 @@ function visit(walk: Walk, node: ts.Node, outer: ts.Node | undefined): void {
     }
 }
 
-const parses = (source: string, fileName: string): boolean =>
-    (
-        ts.transpileModule(source, { fileName, reportDiagnostics: true, compilerOptions: { allowJs: true } })
-            .diagnostics ?? []
-    ).length === 0;
+// The parse, if it has no syntax errors. A one-file program reports them without type checking or emitting.
+function parse(source: string, path: string): ts.SourceFile | undefined {
+    const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest);
+    const options = { allowJs: true, noLib: true, noResolve: true, types: [] };
+    const host = ts.createCompilerHost(options);
+    host.getSourceFile = () => file;
+    const program = ts.createProgram({ rootNames: [path], options, host });
+
+    return program.getSyntacticDiagnostics(file).length === 0 ? file : undefined;
+}
 
 /**
  * Widens changed lines to the full lines of each expression a changed token
@@ -87,11 +92,12 @@ const parses = (source: string, fileName: string): boolean =>
  * script does not parse. The path's extension sets the language.
  */
 export function widen(source: string, path: string, changed: readonly LineRange[]): LineRange[] | undefined {
-    if (!parses(source, path)) {
+    const file = parse(source, path);
+
+    if (file === undefined) {
         return undefined;
     }
 
-    const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest);
     const widened: LineRange[] = [];
 
     visit({ file, changed, widened }, file, undefined);

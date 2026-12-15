@@ -206832,7 +206832,7 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
         return ts_textChanges_exports.ChangeTracker.with(
           { host, formatContext, preferences },
           (changeTracker) => {
-            const parsed = contents.map((c) => parse(sourceFile, c));
+            const parsed = contents.map((c) => parse2(sourceFile, c));
             const flattenedLocations = focusLocations && flatten(focusLocations);
             for (const nodes of parsed) {
               placeNodeGroup(
@@ -206845,7 +206845,7 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
           }
         );
       }
-      function parse(sourceFile, content) {
+      function parse2(sourceFile, content) {
         const nodeKinds = [
           {
             parse: () => createSourceFile(
@@ -206873,8 +206873,8 @@ ${content}
           }
         ];
         const parsedNodes = [];
-        for (const { parse: parse2, body: body2 } of nodeKinds) {
-          const sourceFile2 = parse2();
+        for (const { parse: parse22, body: body2 } of nodeKinds) {
+          const sourceFile2 = parse22();
           const bod = body2(sourceFile2);
           if (bod.length && sourceFile2.parseDiagnostics.length === 0) {
             return bod;
@@ -234199,12 +234199,19 @@ function visit(walk, node, outer) {
     widened.push({ start: lineOf(file, root.getStart(file)), end: lineOf(file, root.getEnd()) });
   }
 }
-var parses = (source, fileName) => (import_typescript.default.transpileModule(source, { fileName, reportDiagnostics: true, compilerOptions: { allowJs: true } }).diagnostics ?? []).length === 0;
+function parse(source, path5) {
+  const file = import_typescript.default.createSourceFile(path5, source, import_typescript.default.ScriptTarget.Latest);
+  const options = { allowJs: true, noLib: true, noResolve: true, types: [] };
+  const host = import_typescript.default.createCompilerHost(options);
+  host.getSourceFile = () => file;
+  const program = import_typescript.default.createProgram({ rootNames: [path5], options, host });
+  return program.getSyntacticDiagnostics(file).length === 0 ? file : void 0;
+}
 function widen(source, path5, changed) {
-  if (!parses(source, path5)) {
+  const file = parse(source, path5);
+  if (file === void 0) {
     return void 0;
   }
-  const file = import_typescript.default.createSourceFile(path5, source, import_typescript.default.ScriptTarget.Latest);
   const widened = [];
   visit({ file, changed, widened }, file, void 0);
   return mergeRanges([...changed, ...widened]);

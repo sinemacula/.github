@@ -100,6 +100,10 @@ const SCENARIOS: Record<string, Partial<SelectionOptions>> = {
         mutate: ['**/*.ts'],
         ignorePatterns: ['!node_modules', '!node_modules/pkg/**', '!src/node_modules/**', '!.next/**'],
     },
+    'hidden directories ignored, one let back in': {
+        mutate: ['**/*.ts', '.github/**/*.ts', '.next/**'],
+        ignorePatterns: ['.*/**', '!.github', '!.github/**', '!.next', 'build'],
+    },
     'an anchored directory ignore': { mutate: ['src/**/*.{ts,tsx}'], ignorePatterns: ['/src/sub/'] },
     'a directory ignore': { mutate: ['src/**/*.{ts,tsx}'], ignorePatterns: ['src/sub/'] },
     'directory-only and anchored ignores': {

@@ -71,6 +71,12 @@ describe('widen', () => {
         assert.deepEqual(widen(fixture('sample.js'), 'sample.js', [{ start: 14, end: 14 }]), [{ start: 14, end: 14 }]);
     });
 
+    it('reads a declaration file', () => {
+        assert.deepEqual(widen('export declare const x: string;\n', 'types.d.ts', [{ start: 1, end: 1 }]), [
+            { start: 1, end: 1 },
+        ]);
+    });
+
     it('gives up on syntax it cannot parse', () => {
         assert.equal(widen('const a = ;\n', 'broken.ts', [{ start: 1, end: 1 }]), undefined);
         assert.equal(widen('const a: number = 1;\n', 'typed.js', [{ start: 1, end: 1 }]), undefined);
