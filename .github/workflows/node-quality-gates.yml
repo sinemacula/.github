@@ -12,6 +12,13 @@
 # bundle. The consumer provides `deadcode`, `size`, `mutation:scope` and
 # `test:mutation` scripts for the jobs it runs.
 #
+# With `mutation-scope: built-in` the scoped gate needs no `mutation:scope`
+# script: the action in `.github/actions/mutation-scope`, run at this
+# workflow's own commit, selects files by the `mutate` globs in the Stryker
+# config file Stryker finds by default and narrows each changed file to its
+# changed expressions. A `test:mutation` script that names another config, or
+# overrides the selection, should keep the script.
+#
 # The scoped gate splits the changed files across up to `mutation-shards`
 # runners, balanced by the time the last sharded full sweep measured on those
 # files and lines, or by line count until there is one. Each shard must meet
@@ -94,6 +101,13 @@ on:
                 type: number
                 required: false
                 default: 1
+            mutation-scope:
+                description: >-
+                    'script' (default) takes the scoped gate's files from the consumer's `mutation:scope` script;
+                    'built-in' computes them from Stryker's `mutate` globs and the diff.
+                type: string
+                required: false
+                default: script
             mutation-pr-mode:
                 description: >-
                     'blocking' (default) or 'advisory'. Advisory lets a pull request's scoped mutation pass under
@@ -355,8 +369,17 @@ jobs:
                     repository: ${{ job.workflow_repository }}
                     ref: ${{ job.workflow_sha }}
                     path: .mutation-scripts
-                    sparse-checkout: .github/scripts
+                    sparse-checkout: |
+                        .github/scripts
+                        ${{ inputs.mutation-scope == 'built-in' && '.github/actions/mutation-scope' || '' }}
                     persist-credentials: false
+
+            -   name: Compute the mutation scope
+                id: scope
+                if: ${{ inputs.mutation-scope == 'built-in' }}
+                uses: ./.mutation-scripts/.github/actions/mutation-scope
+                with:
+                    base: origin/${{ github.base_ref || 'master' }}
 
             # Out of the workspace, so neither the scope script nor the fingerprint sees them.
             -   name: Move the report scripts aside
@@ -380,6 +403,8 @@ jobs:
                     BASE_REF: ${{ github.base_ref || 'master' }}
                     SHARDS: ${{ inputs.mutation-shards }}
                     MODE: ${{ inputs.mutation-pr-mode }}
+                    SCOPE_SOURCE: ${{ inputs.mutation-scope }}
+                    BUILT_IN_SCOPE: ${{ steps.scope.outputs.scope }}
                     SCOPE_FILE: ${{ runner.temp }}/scope.txt
                     HISTORY: ${{ runner.temp }}/mutation-full-history.json
                 run: |
@@ -387,7 +412,14 @@ jobs:
                         echo "::error::mutation-pr-mode must be 'blocking' or 'advisory', got '$MODE'."
                         exit 1
                     fi
-                    npm run -s mutation:scope -- --base "origin/${BASE_REF}" > "$SCOPE_FILE"
+                    if [ "$SCOPE_SOURCE" = built-in ]; then
+                        printf '%s\n' "$BUILT_IN_SCOPE" > "$SCOPE_FILE"
+                    elif [ "$SCOPE_SOURCE" = script ]; then
+                        npm run -s mutation:scope -- --base "origin/${BASE_REF}" > "$SCOPE_FILE"
+                    else
+                        echo "::error::mutation-scope must be 'script' or 'built-in', got '$SCOPE_SOURCE'."
+                        exit 1
+                    fi
                     node --input-type=module - <<'JS'
                     // Splits the scope into shards balanced by expected time and fingerprints what the tests read.
                     import fs from 'node:fs';

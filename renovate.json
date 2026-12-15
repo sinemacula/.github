@@ -1,4 +1,12 @@
 {
     "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-    "extends": ["github>sinemacula/coding-standards"]
+    "extends": ["github>sinemacula/coding-standards"],
+    "packageRules": [
+        {
+            "description": "TypeScript 7 has no stable compiler API for the mutation scope action to parse with.",
+            "matchFileNames": [".github/actions/mutation-scope/package.json"],
+            "matchPackageNames": ["typescript"],
+            "allowedVersions": "<7"
+        }
+    ]
 }
