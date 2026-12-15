@@ -109,7 +109,34 @@ describe('readSelectionOptions', () => {
         assert.deepEqual((await readSelectionOptions(root)).mutate, ['src/**', '!src/a.ts:1-2']);
     });
 
+    it('keeps only the own properties of a JS default export, as Stryker does', async () => {
+        const root = directory({
+            'stryker.config.mjs': "export default Object.create({ mutate: ['inherited/**'] });",
+        });
+
+        await assert.rejects(readSelectionOptions(root), /has no `mutate` list/);
+    });
+
+    it('stops at a config file it cannot check, as Stryker does', async () => {
+        const root = directory({ 'stryker.config.json': '{"mutate":["src/**"]}' });
+        fs.symlinkSync('stryker.conf.json', path.join(root, 'stryker.conf.json'));
+
+        await assert.rejects(readSelectionOptions(root), { code: 'ELOOP' });
+    });
+
     const failures: Record<string, [Record<string, string>, RegExp]> = {
+        'the deprecated files option': [
+            { 'stryker.config.json': '{"mutate":["src/**"],"files":["src/a.ts"]}' },
+            /sets the deprecated `files`, which the scope does not read/,
+        ],
+        'the deprecated htmlReporter.baseDir option': [
+            { 'stryker.config.json': '{"mutate":["src/**"],"htmlReporter":{"baseDir":"src"}}' },
+            /sets the deprecated `htmlReporter.baseDir`/,
+        ],
+        'a null option Stryker would reject': [
+            { 'stryker.config.json': '{"mutate":["src/**"],"htmlReporter":{"fileName":null}}' },
+            /sets `htmlReporter.fileName` to something other than a string/,
+        ],
         'no config file': [{}, /No Stryker config file found; looked for stryker\.conf\.json, /],
         'invalid JSON': [{ 'stryker.config.json': '{' }, /stryker\.config\.json is not valid JSON: /],
         'no default export': [{ 'stryker.config.mjs': 'export const mutate = [];' }, /does not hold an options object/],

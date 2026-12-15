@@ -40,8 +40,26 @@ async function load(file: string): Promise<unknown> {
 
     const module: { default?: unknown } = await import(pathToFileURL(file).href);
 
-    return module.default;
+    // Stryker keeps a shallow copy of the default export's own properties.
+    return typeof module.default === 'object' ? { ...module.default } : module.default;
 }
+
+// As Stryker looks: only a missing file moves on to the next name.
+function exists(file: string): boolean {
+    try {
+        fs.accessSync(file);
+        return true;
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+            return false;
+        }
+
+        throw error;
+    }
+}
+
+const option = (options: Record<string, unknown>, key: string, fallback: unknown): unknown =>
+    options[key] === undefined ? fallback : options[key];
 
 function text(value: unknown, file: string, key: string): string {
     if (typeof value !== 'string') {
@@ -52,7 +70,7 @@ function text(value: unknown, file: string, key: string): string {
 }
 
 function reporter(options: Record<string, unknown>, file: string, key: string): Record<string, unknown> {
-    const value = options[key] ?? {};
+    const value = option(options, key, {});
 
     if (!isObject(value)) {
         throw new Error(`${file} sets \`${key}\` to something other than an object.`);
@@ -63,7 +81,7 @@ function reporter(options: Record<string, unknown>, file: string, key: string): 
 
 /** Reads the selection options from the config file Stryker would find in `cwd`. */
 export async function readSelectionOptions(cwd: string): Promise<SelectionOptions> {
-    const file = CONFIG_FILE_NAMES.find(name => fs.existsSync(path.join(cwd, name)));
+    const file = CONFIG_FILE_NAMES.find(name => exists(path.join(cwd, name)));
 
     if (file === undefined) {
         throw new Error(`No Stryker config file found; looked for ${CONFIG_FILE_NAMES.join(', ')}.`);
@@ -87,6 +105,18 @@ export async function readSelectionOptions(cwd: string): Promise<SelectionOption
         throw new Error(`${file} limits \`mutate\` entry '${ranged}' to a line range, which the scope cannot narrow.`);
     }
 
+    // Stryker turns these into ignore patterns and a report file name; the scope reads only the current options.
+    const html = options['htmlReporter'];
+
+    for (const [key, set] of [
+        ['files', options['files'] !== undefined],
+        ['htmlReporter.baseDir', isObject(html) && html['baseDir'] !== undefined],
+    ] as const) {
+        if (set) {
+            throw new Error(`${file} sets the deprecated \`${key}\`, which the scope does not read.`);
+        }
+    }
+
     if (!isStrings(ignorePatterns)) {
         throw new Error(`${file} sets \`ignorePatterns\` to something other than a list of strings.`);
     }
@@ -95,19 +125,19 @@ export async function readSelectionOptions(cwd: string): Promise<SelectionOption
         file,
         mutate,
         ignorePatterns,
-        tempDirName: text(options['tempDirName'] ?? '.stryker-tmp', file, 'tempDirName'),
+        tempDirName: text(option(options, 'tempDirName', '.stryker-tmp'), file, 'tempDirName'),
         incrementalFile: text(
-            options['incrementalFile'] ?? 'reports/stryker-incremental.json',
+            option(options, 'incrementalFile', 'reports/stryker-incremental.json'),
             file,
             'incrementalFile',
         ),
         htmlReportFile: text(
-            reporter(options, file, 'htmlReporter')['fileName'] ?? 'reports/mutation/mutation.html',
+            option(reporter(options, file, 'htmlReporter'), 'fileName', 'reports/mutation/mutation.html'),
             file,
             'htmlReporter.fileName',
         ),
         jsonReportFile: text(
-            reporter(options, file, 'jsonReporter')['fileName'] ?? 'reports/mutation/mutation.json',
+            option(reporter(options, file, 'jsonReporter'), 'fileName', 'reports/mutation/mutation.json'),
             file,
             'jsonReporter.fileName',
         ),
