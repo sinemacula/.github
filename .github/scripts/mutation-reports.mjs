@@ -368,6 +368,27 @@ export function measureSweep(report, shards) {
 
 const isSeconds = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
+// The next plans' timings for the files in `scope`: fresh ones where a shard finished, else the last sweep's, so a
+// shard that never finishes does not hold every other file to old timings. A file neither timed stays untimed.
+export function carryTimings(previous, fresh, scope) {
+    const files = {};
+    const lines = {};
+    const carry = (source, file) => {
+        files[file] = source.files[file];
+        if (isObject(source.lines) && Array.isArray(source.lines[file])) {
+            lines[file] = source.lines[file];
+        }
+    };
+    for (const file of [...scope].sort(compare)) {
+        if (isSeconds(fresh.files[file])) {
+            carry(fresh, file);
+        } else if (isObject(previous?.files) && isSeconds(previous.files[file])) {
+            carry(previous, file);
+        }
+    }
+    return { files, lines };
+}
+
 // Estimated seconds for each scope entry ({ path, range, start, end }) from the last full sweep, or null when
 // there is no usable sweep. A measured file costs what it took; a range costs the larger of what its lines took
 // and the file's average per line, so code added since the sweep still counts; a file the sweep never saw costs
