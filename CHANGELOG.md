@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.4.0](https://github.com/sinemacula/.github/compare/v3.3.2...v3.4.0) (2026-12-16)
+
+
+### Features
+
+* **mutation:** compute the scoped mutation set in the workflow ([#126](https://github.com/sinemacula/.github/issues/126)) ([028a726](https://github.com/sinemacula/.github/commit/028a726016605a276d7ae76b8d028484293d5f28))
+
+
+### Bug Fixes
+
+* **mutation:** keep the finished shards' timings when a full sweep fails ([#125](https://github.com/sinemacula/.github/issues/125)) ([1853995](https://github.com/sinemacula/.github/commit/185399579cd83dbd83217fa130006605275f3f00))
+
 ## [3.3.2](https://github.com/sinemacula/.github/compare/v3.3.1...v3.3.2) (2026-12-08)
 
 
