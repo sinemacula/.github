@@ -1,0 +1,31 @@
+{
+    "name": "mutation-scope",
+    "private": true,
+    "type": "module",
+    "engines": {
+        "node": ">=24"
+    },
+    "scripts": {
+        "build": "esbuild src/index.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/index.cjs",
+        "test": "node --test --experimental-test-coverage --test-coverage-include='src/**' --test-coverage-exclude='src/**/*.test.ts' --test-coverage-exclude=src/git-fixture.ts --test-coverage-lines=100 --test-coverage-functions=100 --test-coverage-branches=95 'src/**/*.test.ts'",
+        "typecheck": "tsc --noEmit"
+    },
+    "dependencies": {
+        "@actions/core": "3.0.1",
+        "minimatch": "11.0.13",
+        "typescript": "6.0.3"
+    },
+    "devDependencies": {
+        "@sinemacula/coding-standards": "1.32.1",
+        "@stryker-mutator/core": "10.1.1",
+        "@stryker-mutator/instrumenter": "10.1.1",
+        "@types/node": "24.19.5",
+        "esbuild": "0.28.2",
+        "stryker-core-9": "npm:@stryker-mutator/core@9.6.1",
+        "stryker-instrumenter-9": "npm:@stryker-mutator/instrumenter@9.6.1"
+    },
+    "overrides": {
+        "minimatch": "$minimatch",
+        "qs": "6.17.2"
+    }
+}

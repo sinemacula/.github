@@ -1,0 +1,22 @@
+# ==============================================================================
+# JAVASCRIPT ACTION: Mutation scope
+# ==============================================================================
+# The Stryker `--mutate` entries for what a branch changes in the files the
+# repository's Stryker config mutates. Built from src/ into dist/ with
+# `npm run build`.
+# ==============================================================================
+name: Mutation scope
+description: List the Stryker --mutate entries for the mutable code a branch changes since its merge base
+
+inputs:
+    base:
+        description: Git ref the branch is compared with, through their merge base
+        required: true
+
+outputs:
+    scope:
+        description: One --mutate entry a line, a path or a path with its line range; empty when nothing mutable changed
+
+runs:
+    using: node24
+    main: dist/index.cjs
