@@ -5,6 +5,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
     breaks,
+    carryTimings,
     collectShards,
     escapePath,
     estimateScope,
@@ -377,6 +378,40 @@ describe('measureSweep', () => {
         const merged = report({ 'a.ts': [mutant(1, 'Killed')] });
         for (const seconds of [Infinity, Number.NaN, -5]) {
             assert.deepEqual(measureSweep(merged, [{ scope: parseScope('a.ts'), seconds }]).files, { 'a.ts': 0 });
+        }
+    });
+});
+
+describe('carryTimings', () => {
+    const previous = {
+        version: 2,
+        files: { 'a.ts': 50, 'b.ts': 70, 'gone.ts': 9 },
+        lines: { 'a.ts': [[1, 1, 50]], 'b.ts': [[3, 2, 70]], 'gone.ts': [[1, 1, 9]] },
+    };
+
+    it("takes a finished shard's timings and keeps the last sweep's for the rest", () => {
+        const fresh = { files: { 'a.ts': 20 }, lines: { 'a.ts': [[1, 1, 20]] } };
+        assert.deepEqual(carryTimings(previous, fresh, new Set(['a.ts', 'b.ts'])), {
+            files: { 'a.ts': 20, 'b.ts': 70 },
+            lines: { 'a.ts': [[1, 1, 20]], 'b.ts': [[3, 2, 70]] },
+        });
+    });
+
+    it('drops files outside the scope and leaves a file neither sweep timed untimed', () => {
+        const fresh = { files: { 'c.ts': 0 }, lines: {} };
+        assert.deepEqual(carryTimings(previous, fresh, new Set(['c.ts', 'new.ts'])), {
+            files: { 'c.ts': 0 },
+            lines: {},
+        });
+    });
+
+    it('starts from the fresh timings alone without a usable last sweep', () => {
+        const fresh = { files: { 'a.ts': 20 }, lines: {} };
+        for (const last of [null, {}, { files: { 'b.ts': 'slow' } }]) {
+            assert.deepEqual(carryTimings(last, fresh, new Set(['a.ts', 'b.ts'])), {
+                files: { 'a.ts': 20 },
+                lines: {},
+            });
         }
     });
 });
