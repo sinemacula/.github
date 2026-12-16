@@ -215,7 +215,7 @@ jobs:
             -   name: Assume the CodeArtifact role
                 id: aws
                 if: ${{ inputs.codeartifact-role != '' }}
-                uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
+                uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
                 with:
                     role-to-assume: ${{ inputs.codeartifact-role }}
                     aws-region: ${{ inputs.codeartifact-region }}
@@ -271,7 +271,7 @@ jobs:
             -   name: Assume the CodeArtifact role
                 id: aws
                 if: ${{ inputs.codeartifact-role != '' }}
-                uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
+                uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
                 with:
                     role-to-assume: ${{ inputs.codeartifact-role }}
                     aws-region: ${{ inputs.codeartifact-region }}
@@ -337,7 +337,7 @@ jobs:
             -   name: Assume the CodeArtifact role
                 id: aws
                 if: ${{ inputs.codeartifact-role != '' }}
-                uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
+                uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
                 with:
                     role-to-assume: ${{ inputs.codeartifact-role }}
                     aws-region: ${{ inputs.codeartifact-region }}
@@ -628,7 +628,7 @@ jobs:
             -   name: Assume the CodeArtifact role
                 id: aws
                 if: ${{ inputs.codeartifact-role != '' }}
-                uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
+                uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
                 with:
                     role-to-assume: ${{ inputs.codeartifact-role }}
                     aws-region: ${{ inputs.codeartifact-region }}
@@ -1154,7 +1154,7 @@ jobs:
             -   name: Assume the CodeArtifact role
                 id: aws
                 if: ${{ steps.count.outputs.sharded == 'true' && inputs.codeartifact-role != '' }}
-                uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
+                uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
                 with:
                     role-to-assume: ${{ inputs.codeartifact-role }}
                     aws-region: ${{ inputs.codeartifact-region }}
@@ -1327,7 +1327,7 @@ jobs:
             -   name: Assume the CodeArtifact role
                 id: aws
                 if: ${{ inputs.codeartifact-role != '' }}
-                uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
+                uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
                 with:
                     role-to-assume: ${{ inputs.codeartifact-role }}
                     aws-region: ${{ inputs.codeartifact-region }}
@@ -1546,7 +1546,7 @@ jobs:
             -   name: Assume the CodeArtifact role
                 id: aws
                 if: ${{ env.SHARDED == 'true' && inputs.codeartifact-role != '' }}
-                uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
+                uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
                 with:
                     role-to-assume: ${{ inputs.codeartifact-role }}
                     aws-region: ${{ inputs.codeartifact-region }}
