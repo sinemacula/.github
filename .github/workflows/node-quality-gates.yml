@@ -12,6 +12,13 @@
 # bundle. The consumer provides `deadcode`, `size`, `mutation:scope` and
 # `test:mutation` scripts for the jobs it runs.
 #
+# With `mutation-scope: built-in` the scoped gate needs no `mutation:scope`
+# script: the action in `.github/actions/mutation-scope`, run at this
+# workflow's own commit, selects files by the `mutate` globs in the Stryker
+# config file Stryker finds by default and narrows each changed file to its
+# changed expressions. A `test:mutation` script that names another config, or
+# overrides the selection, should keep the script.
+#
 # The scoped gate splits the changed files across up to `mutation-shards`
 # runners, balanced by the time the last sharded full sweep measured on those
 # files and lines, or by line count until there is one. Each shard must meet
@@ -31,7 +38,9 @@
 # weighed by how much of the code it covers. Each shard defers the break
 # threshold, and the `Mutation (full)` job merges the reports, fails on any
 # missing, stale or unfinished one, and applies the threshold once to the
-# merged score. With one shard the sweep runs as one job, as it always has.
+# merged score. Shards that finished cleanly still save their timings when
+# another fails, so one shard over its limit does not freeze the plan. With one
+# shard the sweep runs as one job, as it always has.
 # Report freshness, merging and scoring live in `.github/scripts`, which the
 # jobs check out at this workflow's own commit.
 #
@@ -94,6 +103,13 @@ on:
                 type: number
                 required: false
                 default: 1
+            mutation-scope:
+                description: >-
+                    'script' (default) takes the scoped gate's files from the consumer's `mutation:scope` script;
+                    'built-in' computes them from Stryker's `mutate` globs and the diff.
+                type: string
+                required: false
+                default: script
             mutation-pr-mode:
                 description: >-
                     'blocking' (default) or 'advisory'. Advisory lets a pull request's scoped mutation pass under
@@ -355,8 +371,17 @@ jobs:
                     repository: ${{ job.workflow_repository }}
                     ref: ${{ job.workflow_sha }}
                     path: .mutation-scripts
-                    sparse-checkout: .github/scripts
+                    sparse-checkout: |
+                        .github/scripts
+                        ${{ inputs.mutation-scope == 'built-in' && '.github/actions/mutation-scope' || '' }}
                     persist-credentials: false
+
+            -   name: Compute the mutation scope
+                id: scope
+                if: ${{ inputs.mutation-scope == 'built-in' }}
+                uses: ./.mutation-scripts/.github/actions/mutation-scope
+                with:
+                    base: origin/${{ github.base_ref || 'master' }}
 
             # Out of the workspace, so neither the scope script nor the fingerprint sees them.
             -   name: Move the report scripts aside
@@ -380,6 +405,8 @@ jobs:
                     BASE_REF: ${{ github.base_ref || 'master' }}
                     SHARDS: ${{ inputs.mutation-shards }}
                     MODE: ${{ inputs.mutation-pr-mode }}
+                    SCOPE_SOURCE: ${{ inputs.mutation-scope }}
+                    BUILT_IN_SCOPE: ${{ steps.scope.outputs.scope }}
                     SCOPE_FILE: ${{ runner.temp }}/scope.txt
                     HISTORY: ${{ runner.temp }}/mutation-full-history.json
                 run: |
@@ -387,7 +414,14 @@ jobs:
                         echo "::error::mutation-pr-mode must be 'blocking' or 'advisory', got '$MODE'."
                         exit 1
                     fi
-                    npm run -s mutation:scope -- --base "origin/${BASE_REF}" > "$SCOPE_FILE"
+                    if [ "$SCOPE_SOURCE" = built-in ]; then
+                        printf '%s\n' "$BUILT_IN_SCOPE" > "$SCOPE_FILE"
+                    elif [ "$SCOPE_SOURCE" = script ]; then
+                        npm run -s mutation:scope -- --base "origin/${BASE_REF}" > "$SCOPE_FILE"
+                    else
+                        echo "::error::mutation-scope must be 'script' or 'built-in', got '$SCOPE_SOURCE'."
+                        exit 1
+                    fi
                     node --input-type=module - <<'JS'
                     // Splits the scope into shards balanced by expected time and fingerprints what the tests read.
                     import fs from 'node:fs';
@@ -1459,7 +1493,9 @@ jobs:
     # the reports, scores them with Stryker's own metrics and applies the break
     # threshold once. A static mutant's timeout scales with its shard's dry
     # run, so static timeouts are counted per shard. The merged report is
-    # published, and the timings saved for the next plan.
+    # published. The timings are saved for the next plan even when the sweep
+    # fails: fresh from each shard that finished cleanly, the last sweep's for
+    # the rest.
     # ==========================================================================
     mutation-full:
         name: Mutation (full)
@@ -1548,6 +1584,15 @@ jobs:
                     pattern: mutation-full-shard-*
                     path: ${{ runner.temp }}/shards
 
+            -   name: Restore the sweep timings
+                if: ${{ env.SHARDED == 'true' }}
+                uses: actions/cache/restore@v6
+                with:
+                    path: ${{ runner.temp }}/mutation-full-history.json
+                    key: stryker-full-history-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+                    restore-keys: |
+                        stryker-full-history-v1-${{ runner.os }}-
+
             -   name: Merge and score the shards
                 id: verdict
                 if: ${{ env.SHARDED == 'true' }}
@@ -1580,6 +1625,7 @@ jobs:
                     const entries = [];
                     const rows = [];
                     for (const { shard, locate, read } of found.sort((a, b) => a.shard - b.shard)) {
+                        const known = problems.length;
                         if (shard === null) {
                             problems.push('A shard artifact names no shard.');
                             continue;
@@ -1605,6 +1651,7 @@ jobs:
                             if (record.instrumentedMutants !== 0) {
                                 problems.push(`Shard ${shard} reported no mutants after instrumenting some.`);
                             }
+                            row.timed = problems.length === known;
                             continue;
                         }
                         if (!['passed', 'deferred'].includes(record.outcome) || !record.fresh) {
@@ -1635,6 +1682,33 @@ jobs:
                                 + ` ${record.instrumentedMutants} mutant(s).`);
                         }
                         entries.push({ shard, report });
+                        row.timed = problems.length === known;
+                    }
+
+                    // The shards that finished cleanly time their files even when the sweep fails, so one shard that
+                    // cannot finish does not hold the next plan to old timings; the rest keep the last sweep's.
+                    const timed = rows.filter((row) => row.timed);
+                    if (timed.length > 0) {
+                        const finished = entries.filter(({ shard }) => timed.some((row) => row.shard === shard));
+                        const fresh = lib.measureSweep(
+                            finished.length > 0 ? lib.mergeReports(finished, scopes).report : { files: {} },
+                            timed.map(({ shard, record }) => ({
+                                scope: scopes.get(shard),
+                                seconds: record.outcome === 'empty'
+                                    ? 0
+                                    : record.finished - (record.dryRunDone ?? record.started),
+                            })),
+                        );
+                        let last = null;
+                        try {
+                            last = JSON.parse(fs.readFileSync(process.env.HISTORY, 'utf8'));
+                        } catch {
+                            console.log('No earlier sweep timings to carry.');
+                        }
+                        const planned = new Set([...scopes.values()].flatMap((scope) => [...scope.keys()]));
+                        fs.writeFileSync(process.env.HISTORY,
+                            JSON.stringify({ version: 2, ...lib.carryTimings(last, fresh, planned) }));
+                        output('history', 'true');
                     }
 
                     const cells = (values) => `| ${values.join(' | ')} |`;
@@ -1670,22 +1744,6 @@ jobs:
                     fs.writeFileSync('build/mutation/mutation.json', JSON.stringify(report));
                     fs.writeFileSync('build/mutation/mutation.html', lib.renderHtml(report));
                     output('merged', 'true');
-
-                    const timings = lib.measureSweep(report, rows.map(({ shard, record }) => ({
-                        scope: scopes.get(shard),
-                        seconds: record.outcome === 'empty'
-                            ? 0
-                            : record.finished - (record.dryRunDone ?? record.started),
-                    })));
-                    for (const { shard, record } of rows) {
-                        if (record.outcome === 'empty') {
-                            scopes.get(shard).forEach((_, file) => {
-                                timings.files[file] = 0;
-                            });
-                        }
-                    }
-                    fs.writeFileSync(process.env.HISTORY, JSON.stringify({ version: 2, ...timings }));
-                    output('history', 'true');
 
                     const { score, detected, timedOut, undetected, counted } = await lib.scoreReport(report);
                     const threshold = report.thresholds?.break;

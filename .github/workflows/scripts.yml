@@ -1,7 +1,8 @@
 # ==============================================================================
 # SCRIPTS
 # ==============================================================================
-# Tests the scripts the reusable workflows check out at their own commit.
+# Tests the scripts and the action the reusable workflows check out at their own
+# commit, and checks the action's committed bundle matches its source.
 # ==============================================================================
 name: Scripts
 
@@ -10,10 +11,10 @@ name: Scripts
 # ==============================================================================
 on:
     pull_request:
-        paths: [ .github/scripts/** ]
+        paths: [ .github/scripts/**, .github/actions/mutation-scope/** ]
     push:
         branches: [ master ]
-        paths: [ .github/scripts/** ]
+        paths: [ .github/scripts/**, .github/actions/mutation-scope/** ]
 
 # ==============================================================================
 # PERMISSIONS
@@ -43,3 +44,44 @@ jobs:
 
             -   name: Test
                 run: node --test '.github/scripts/*.test.mjs'
+
+    # ==========================================================================
+    # JOB: MUTATION SCOPE ACTION
+    # ==========================================================================
+    mutation-scope:
+        name: Mutation scope action
+        runs-on: ubuntu-latest
+
+        defaults:
+            run:
+                working-directory: .github/actions/mutation-scope
+
+        steps:
+            -   name: Checkout
+                uses: actions/checkout@v7
+                with:
+                    persist-credentials: false
+
+            -   name: Setup Node.js
+                uses: actions/setup-node@v7
+                with:
+                    node-version: '24'
+                    cache: npm
+                    cache-dependency-path: .github/actions/mutation-scope/package-lock.json
+
+            -   name: Install dependencies
+                run: npm ci
+
+            -   name: Typecheck
+                run: npm run typecheck
+
+            -   name: Test
+                run: npm test
+
+            -   name: Check the bundle matches the source
+                run: |
+                    npm run build
+                    if ! git diff --exit-code -- dist; then
+                        echo "::error::dist/ is out of date. Run npm run build and commit the result."
+                        exit 1
+                    fi
