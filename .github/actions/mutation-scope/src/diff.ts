@@ -62,6 +62,14 @@ export function changes(git: Git, base: string): Change[] {
     return found;
 }
 
+/** The files committed at HEAD, leaving out submodules. */
+export function trackedFiles(git: Git): string[] {
+    return git(['ls-tree', '-r', '-z', '--full-tree', 'HEAD'])
+        .split('\0')
+        .filter(record => record.split(' ')[1] === 'blob')
+        .map(record => record.slice(record.indexOf('\t') + 1));
+}
+
 /**
  * The new-side lines a modified or renamed file changes. A deletion counts as
  * a change to the lines either side of it.

@@ -41,6 +41,20 @@ describe('run', () => {
         assert.deepEqual(scope().split('\n').sort(), ['src/a.ts', 'src/b.ts', 'src/c.vue']);
     });
 
+    it('sets the scope for the files changed tests are named for', async () => {
+        const fixture = new GitFixture({
+            'stryker.config.json': '{"mutate":["src/**","!**/*.test.ts"]}',
+            'src/a.ts': MODULE,
+        });
+        fixture.write({ 'src/a.test.ts': 'a();\n', 'e2e/flow.spec.ts': 'flow();\n' }).commit();
+        process.chdir(fixture.root);
+
+        await run();
+
+        assert.equal(process.exitCode, undefined);
+        assert.equal(scope(), 'src/a.ts');
+    });
+
     it('sets an empty scope when nothing mutable changed', async () => {
         const fixture = new GitFixture({ 'stryker.config.json': '{"mutate":["src/**"]}' });
         fixture.write({ 'README.md': 'text\n' }).commit();

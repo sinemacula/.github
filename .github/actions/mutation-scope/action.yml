@@ -2,8 +2,8 @@
 # JAVASCRIPT ACTION: Mutation scope
 # ==============================================================================
 # The Stryker `--mutate` entries for what a branch changes in the files the
-# repository's Stryker config mutates. Built from src/ into dist/ with
-# `npm run build`.
+# repository's Stryker config mutates, and for the files its changed tests are
+# named for. Built from src/ into dist/ with `npm run build`.
 # ==============================================================================
 name: Mutation scope
 description: List the Stryker --mutate entries for the mutable code a branch changes since its merge base

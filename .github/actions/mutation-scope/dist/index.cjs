@@ -231355,6 +231355,9 @@ function changes(git, base) {
   }
   return found;
 }
+function trackedFiles(git) {
+  return git(["ls-tree", "-r", "-z", "--full-tree", "HEAD"]).split("\0").filter((record) => record.split(" ")[1] === "blob").map((record) => record.slice(record.indexOf("	") + 1));
+}
 function changedLines(git, base, change, lineCount) {
   const paths = change.from === void 0 ? [change.path] : [change.from, change.path];
   const diff = git([
@@ -231385,6 +231388,36 @@ function changedLines(git, base, change, lineCount) {
     }
   }
   return ranges;
+}
+
+// src/mapping.ts
+var TEST_FILE = /^(.+)\.(?:test|spec)\.[cm]?[jt]sx?$/;
+var TEST_DIRECTORIES = /* @__PURE__ */ new Set(["test", "tests", "__tests__"]);
+var isTestFile = (file) => TEST_FILE.test(file);
+function indexByStem(files) {
+  const index = /* @__PURE__ */ new Map();
+  for (const file of files) {
+    const dot = file.lastIndexOf(".");
+    if (dot > file.lastIndexOf("/") + 1) {
+      const stem = file.slice(0, dot);
+      index.set(stem, [...index.get(stem) ?? [], file]);
+    }
+  }
+  return index;
+}
+function namedSources(test, index) {
+  const stem = TEST_FILE.exec(test)?.[1];
+  if (stem === void 0) {
+    return [];
+  }
+  const parts = stem.split("/");
+  const stems = /* @__PURE__ */ new Set([stem]);
+  parts.slice(0, -1).forEach((part, position) => {
+    if (TEST_DIRECTORIES.has(part)) {
+      stems.add(parts.filter((_, other) => other !== position).join("/"));
+    }
+  });
+  return [...stems].flatMap((candidate) => index.get(candidate) ?? []);
 }
 
 // src/selection.ts
@@ -234264,14 +234297,25 @@ function narrowed(git, base, change, cwd) {
   const ranges = widen(source, change.path, lines);
   return ranges === void 0 ? "its syntax could not be parsed" : ranges.map(({ start, end }) => `${change.path}:${start}-${end}`);
 }
+function changedTests(git, changed, selected) {
+  const tests = [...new Set(changed.flatMap(({ path: path5, from }) => from === void 0 ? [path5] : [from, path5]))].filter(isTestFile).sort();
+  if (tests.length === 0) {
+    return [];
+  }
+  const index = indexByStem(trackedFiles(git));
+  return tests.map((file) => ({ file, sources: namedSources(file, index).filter(selected).sort() }));
+}
 async function mutationScope(cwd, base) {
   const git = runGit(cwd);
   const options = await readSelectionOptions(cwd);
   const selected = createSelector(options, cwd);
+  const changed = changes(git, base);
+  const tests = changedTests(git, changed, selected);
+  const tested = [...new Set(tests.flatMap(({ sources }) => sources))].sort();
   const entries = [];
   const whole = [];
-  for (const change of changes(git, base)) {
-    if (change.status === "D" || change.mode === "160000" || !selected(change.path)) {
+  for (const change of changed) {
+    if (change.status === "D" || change.mode === "160000" || !selected(change.path) || tested.includes(change.path)) {
       continue;
     }
     assertCarriable(change.path);
@@ -234288,7 +234332,11 @@ async function mutationScope(cwd, base) {
       entries.push(...result);
     }
   }
-  return { config: options.file, entries, whole };
+  for (const file of tested) {
+    assertCarriable(file);
+    entries.push(file);
+  }
+  return { config: options.file, entries, whole, tests };
 }
 
 // src/main.ts
@@ -234298,6 +234346,11 @@ async function run() {
     info(`Mutable files from ${scope.config}.`);
     for (const { file, reason } of scope.whole) {
       warning(`Mutating ${file} whole: ${reason}.`);
+    }
+    for (const { file, sources } of scope.tests) {
+      info(
+        sources.length === 0 ? `Changed test ${file} is named for no mutable file.` : `Changed test ${file} mutates ${sources.join(", ")} whole.`
+      );
     }
     info(scope.entries.length === 0 ? "No mutable source files changed." : scope.entries.join("\n"));
     setOutput("scope", scope.entries.join("\n"));

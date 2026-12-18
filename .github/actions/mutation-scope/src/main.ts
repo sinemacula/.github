@@ -12,6 +12,14 @@ export async function run(): Promise<void> {
             core.warning(`Mutating ${file} whole: ${reason}.`);
         }
 
+        for (const { file, sources } of scope.tests) {
+            core.info(
+                sources.length === 0
+                    ? `Changed test ${file} is named for no mutable file.`
+                    : `Changed test ${file} mutates ${sources.join(', ')} whole.`,
+            );
+        }
+
         core.info(scope.entries.length === 0 ? 'No mutable source files changed.' : scope.entries.join('\n'));
         core.setOutput('scope', scope.entries.join('\n'));
     } catch (error) {

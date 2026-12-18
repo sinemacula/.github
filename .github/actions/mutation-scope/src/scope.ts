@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { MUTATION_RANGE, readSelectionOptions } from './config.ts';
-import { type Change, changedLines, changes, type Git, runGit } from './diff.ts';
+import { type Change, changedLines, changes, type Git, runGit, trackedFiles } from './diff.ts';
+import { indexByStem, isTestFile, namedSources } from './mapping.ts';
 import { createSelector } from './selection.ts';
 import { isScript, widen } from './widen.ts';
 
@@ -13,6 +14,8 @@ export interface Scope {
     readonly entries: readonly string[];
     /** Files mutated whole that would otherwise have been narrowed, and why. */
     readonly whole: readonly { readonly file: string; readonly reason: string }[];
+    /** Each changed test and the mutable files it is named for, which are mutated whole. */
+    readonly tests: readonly { readonly file: string; readonly sources: readonly string[] }[];
 }
 
 // The scope is one entry a line, read back trimmed, with a leading ! as an exclusion and a trailing range split off.
@@ -51,16 +54,42 @@ function narrowed(git: Git, base: string, change: Change, cwd: string): string[]
         : ranges.map(({ start, end }) => `${change.path}:${start}-${end}`);
 }
 
-/** The `--mutate` entries for what `<base>...HEAD` changes in what Stryker mutates. */
+// Both sides of a rename count, and a deleted test still names what it tested.
+function changedTests(git: Git, changed: readonly Change[], selected: (file: string) => boolean): Scope['tests'] {
+    const tests = [...new Set(changed.flatMap(({ path, from }) => (from === undefined ? [path] : [from, path])))]
+        .filter(isTestFile)
+        .sort();
+
+    if (tests.length === 0) {
+        return [];
+    }
+
+    const index = indexByStem(trackedFiles(git));
+
+    return tests.map(file => ({ file, sources: namedSources(file, index).filter(selected).sort() }));
+}
+
+/**
+ * The `--mutate` entries for what `<base>...HEAD` changes in what Stryker
+ * mutates, and the whole of each mutable file a changed test is named for.
+ */
 export async function mutationScope(cwd: string, base: string): Promise<Scope> {
     const git = runGit(cwd);
     const options = await readSelectionOptions(cwd);
     const selected = createSelector(options, cwd);
+    const changed = changes(git, base);
+    const tests = changedTests(git, changed, selected);
+    const tested = [...new Set(tests.flatMap(({ sources }) => sources))].sort();
     const entries: string[] = [];
     const whole: { file: string; reason: string }[] = [];
 
-    for (const change of changes(git, base)) {
-        if (change.status === 'D' || change.mode === '160000' || !selected(change.path)) {
+    for (const change of changed) {
+        if (
+            change.status === 'D' ||
+            change.mode === '160000' ||
+            !selected(change.path) ||
+            tested.includes(change.path)
+        ) {
             continue;
         }
 
@@ -83,5 +112,10 @@ export async function mutationScope(cwd: string, base: string): Promise<Scope> {
         }
     }
 
-    return { config: options.file, entries, whole };
+    for (const file of tested) {
+        assertCarriable(file);
+        entries.push(file);
+    }
+
+    return { config: options.file, entries, whole, tests };
 }
