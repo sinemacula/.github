@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import { GitFixture } from './git-fixture.ts';
 import { mutationScope } from './scope.ts';
 
-const CONFIG = JSON.stringify({ mutate: ['src/**/*.{ts,tsx,vue}', '!src/**/*.test.ts'] });
+const CONFIG = JSON.stringify({ mutate: ['src/**/*.{ts,tsx,vue}', '!src/**/*.test.ts', '!src/**/*.d.ts'] });
 
 const MODULE = [
     'export function check(value: number): boolean {',
@@ -31,6 +31,7 @@ describe('mutationScope', () => {
             config: 'stryker.config.json',
             entries: ['src/module.ts:2-3'],
             whole: [],
+            tests: [],
         });
     });
 
@@ -42,7 +43,7 @@ describe('mutationScope', () => {
 
     it('skips deleted files and files Stryker does not mutate', async () => {
         const fixture = repository({ 'src/gone.ts': MODULE }).write({
-            'src/module.test.ts': MODULE,
+            'src/module.d.ts': MODULE,
             'docs/a.ts': MODULE,
         });
         fs.rmSync(path.join(fixture.root, 'src/gone.ts'));
@@ -112,6 +113,7 @@ describe('mutationScope', () => {
             config: 'stryker.config.json',
             entries: ['src/module.ts'],
             whole: [{ file: 'src/module.ts', reason: 'its syntax could not be parsed' }],
+            tests: [],
         });
     });
 
@@ -159,6 +161,63 @@ describe('mutationScope', () => {
         fixture.write(Object.fromEntries(names.map(name => [name, MODULE.replace('9', '10')]))).commit();
 
         assert.deepEqual([...(await scope(fixture)).entries].sort(), names.map(name => `${name}:2-3`).sort());
+    });
+
+    it('mutates the file a changed test is named for whole', async () => {
+        const fixture = repository({ 'src/module.test.ts': 'check(2);\n' })
+            .write({ 'src/module.test.ts': 'check(3);\n' })
+            .commit();
+
+        assert.deepEqual(await scope(fixture), {
+            config: 'stryker.config.json',
+            entries: ['src/module.ts'],
+            whole: [],
+            tests: [{ file: 'src/module.test.ts', sources: ['src/module.ts'] }],
+        });
+    });
+
+    it('mutates a tested file whole in place of its changed lines', async () => {
+        const fixture = repository({ 'src/module.test.ts': 'check(2);\n' })
+            .write({ 'src/module.ts': MODULE.replace('9', '10'), 'src/module.test.ts': 'check(3);\n' })
+            .commit();
+
+        assert.deepEqual((await scope(fixture)).entries, ['src/module.ts']);
+    });
+
+    it('mutates the file a deleted test was named for', async () => {
+        const fixture = repository({ 'src/module.test.ts': 'check(2);\n' });
+        fs.rmSync(path.join(fixture.root, 'src/module.test.ts'));
+        fixture.commit();
+
+        assert.deepEqual((await scope(fixture)).entries, ['src/module.ts']);
+    });
+
+    it('maps both names of a renamed test', async () => {
+        const fixture = repository({ 'src/other.ts': MODULE, 'src/module.test.ts': 'check(2);\n' });
+        fixture.git('mv', 'src/module.test.ts', 'src/other.test.ts');
+        fixture.commit();
+
+        assert.deepEqual((await scope(fixture)).entries, ['src/module.ts', 'src/other.ts']);
+    });
+
+    it('maps a mirrored test to the mutable file it stands for', async () => {
+        const fixture = repository({ 'lib/module.ts': MODULE })
+            .write({ 'test/src/module.test.ts': 'check(2);\n', 'test/lib/module.test.ts': 'check(2);\n' })
+            .commit();
+
+        assert.deepEqual((await scope(fixture)).tests, [
+            { file: 'test/lib/module.test.ts', sources: [] },
+            { file: 'test/src/module.test.ts', sources: ['src/module.ts'] },
+        ]);
+    });
+
+    it('maps no test to a submodule', async () => {
+        const fixture = repository();
+        const head = fixture.git('rev-parse', 'HEAD').trim();
+        fixture.git('update-index', '--add', '--cacheinfo', `160000,${head},src/vendored.ts`);
+        fixture.write({ 'src/vendored.test.ts': 'check(2);\n' }).commit();
+
+        assert.deepEqual((await scope(fixture)).tests, [{ file: 'src/vendored.test.ts', sources: [] }]);
     });
 
     it('fails on a path a --mutate entry cannot carry', async () => {

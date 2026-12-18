@@ -16,8 +16,11 @@
 # script: the action in `.github/actions/mutation-scope`, run at this
 # workflow's own commit, selects files by the `mutate` globs in the Stryker
 # config file Stryker finds by default and narrows each changed file to its
-# changed expressions. A `test:mutation` script that names another config, or
-# overrides the selection, should keep the script.
+# changed expressions. A changed or deleted test (`<name>.test.<ext>` or
+# `<name>.spec.<ext>`) adds the whole of each mutable `<name>.*` beside it, or
+# at its path with one `test`, `tests` or `__tests__` directory dropped. A test
+# named for no mutable file adds nothing. A `test:mutation` script that names
+# another config, or overrides the selection, should keep the script.
 #
 # The scoped gate splits the changed files across up to `mutation-shards`
 # runners, balanced by the time the last sharded full sweep measured on those
@@ -106,7 +109,8 @@ on:
             mutation-scope:
                 description: >-
                     'script' (default) takes the scoped gate's files from the consumer's `mutation:scope` script;
-                    'built-in' computes them from Stryker's `mutate` globs and the diff.
+                    'built-in' computes them from Stryker's `mutate` globs and the diff, mutating whole the files
+                    changed tests are named for.
                 type: string
                 required: false
                 default: script
