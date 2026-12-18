@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.5.0](https://github.com/sinemacula/.github/compare/v3.4.0...v3.5.0) (2026-12-18)
+
+
+### Features
+
+* **mutation:** mutate the files changed tests are named for in the built-in scope ([#131](https://github.com/sinemacula/.github/issues/131)) ([49b3ca7](https://github.com/sinemacula/.github/commit/49b3ca7a58b10b6bb8e63adbf9d0ef6a9b5a2e7e))
+
 ## [3.4.0](https://github.com/sinemacula/.github/compare/v3.3.2...v3.4.0) (2026-12-16)
 
 
