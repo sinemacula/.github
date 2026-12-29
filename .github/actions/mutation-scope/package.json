@@ -16,7 +16,7 @@
         "typescript": "6.0.3"
     },
     "devDependencies": {
-        "@sinemacula/coding-standards": "1.32.1",
+        "@sinemacula/coding-standards": "1.33.0",
         "@stryker-mutator/core": "10.1.1",
         "@stryker-mutator/instrumenter": "10.1.1",
         "@types/node": "24.19.5",
