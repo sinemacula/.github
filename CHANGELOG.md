@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.5.1](https://github.com/sinemacula/.github/compare/v3.5.0...v3.5.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** take the minimatch release that fixes CVE-2026-162207 ([#137](https://github.com/sinemacula/.github/issues/137)) ([4d1c81b](https://github.com/sinemacula/.github/commit/4d1c81b7b167a408ca5d7f2704d9c243b5c45114))
+
 ## [3.5.0](https://github.com/sinemacula/.github/compare/v3.4.0...v3.5.0) (2026-12-18)
 
 
