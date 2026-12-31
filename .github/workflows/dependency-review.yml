@@ -1,0 +1,48 @@
+# ==============================================================================
+# DEPENDENCY REVIEW
+# ==============================================================================
+# Fails a pull request that adds a dependency with a known vulnerability, or
+# moves one to a vulnerable version, at any severity and in any scope, or adds
+# one under a license not listed here. A package that states no license is
+# reported and does not fail. Runs directly on target repositories as an
+# org-wide ruleset "Require workflows" rule, hence a standalone pull_request
+# trigger rather than workflow_call.
+# ==============================================================================
+name: Dependency Review
+
+# ==============================================================================
+# TRIGGER
+# ==============================================================================
+on:
+    pull_request:
+        types: [ opened, reopened, synchronize ]
+
+# ==============================================================================
+# PERMISSIONS
+# ==============================================================================
+permissions:
+    contents: read
+
+jobs:
+
+    # ==========================================================================
+    # JOB: REVIEW DEPENDENCY CHANGES
+    # ==========================================================================
+    review:
+        name: Dependency review
+        runs-on: ubuntu-latest
+
+        steps:
+            -   name: Review dependency changes
+                uses: actions/dependency-review-action@v5.0.1
+                with:
+                    fail-on-severity: low
+                    fail-on-scopes: runtime, development, unknown
+                    allow-licenses: >-
+                        0BSD, Apache-2.0, BlueOak-1.0.0, BSD-2-Clause, BSD-3-Clause, CC-BY-4.0, CC0-1.0, ISC,
+                        LGPL-2.1-only, LGPL-2.1-or-later, LGPL-3.0-only, LGPL-3.0-or-later, MIT, MIT-0, MITNFA,
+                        MPL-2.0, PSF-2.0, Python-2.0, Unlicense, Zlib
+                    # Nette offers BSD-3-Clause or the GPL, read here as both.
+                    # Sentry's CLI is source-available and only runs in CI.
+                    allow-dependencies-licenses: >-
+                        pkg:composer/nette/schema, pkg:composer/nette/utils, pkg:npm/sentry
