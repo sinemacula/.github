@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.6.1](https://github.com/sinemacula/.github/compare/v3.6.0...v3.6.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* let Chromium start on GitHub runners and allow the language services ([#143](https://github.com/sinemacula/.github/issues/143)) ([9ffd72d](https://github.com/sinemacula/.github/commit/9ffd72d0b1e031ecabf768c8eebdb26fcc4d771b))
+
 ## [3.6.0](https://github.com/sinemacula/.github/compare/v3.5.1...v3.6.0) (2027-01-02)
 
 
