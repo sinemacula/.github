@@ -1,9 +1,12 @@
 # ==============================================================================
 # REUSABLE WORKFLOW: Release
 # ==============================================================================
-# Trunk-based release automation via release-please. There are no per-repo
-# config files: behaviour comes from release-please's built-in defaults plus the
-# `release-type` input, and the version is derived from the latest git tag.
+# Trunk-based release automation via release-please. By default there are no
+# per-repo config files: behaviour comes from release-please's built-in defaults
+# plus the `release-type` input, and the version is derived from the latest git
+# tag. A repository that releases several packages sets `config-file` or
+# `manifest-file` instead, and release-please reads every package's release
+# type, versioning and tag format from that config and manifest.
 #
 # Behaviour:
 #   - On every push to the tracked branch, release-please opens/updates a single
@@ -25,6 +28,43 @@
 #                          for a first release below 1.0.0, then remove it once
 #                          that tag exists.
 #   - use-app-token        Mint a GitHub App token instead of GITHUB_TOKEN (see Auth).
+#   - config-file          release-please config; setting it or manifest-file
+#                          turns on manifest mode, where release-type,
+#                          versioning-strategy and release-as are ignored.
+#   - manifest-file        release-please manifest of each package's version.
+#                          In manifest mode either file left unset takes
+#                          release-please's default name.
+#   - skip-github-release  Only open/update the Release PR; never tag or release.
+#   - skip-github-pull-request
+#                          Only tag and release a merged Release PR; never open
+#                          or update one. With skip-github-release this lets a
+#                          caller run checks between the merge and the tag, in
+#                          a job of its own.
+#   - environment          Deployment environment the job runs in, so a caller
+#                          can hold the App secrets in an environment that only
+#                          the tagging job may enter (default none).
+#   - concurrency-group    Concurrency group for the run (default
+#                          release-please-<target-branch>). A tagging call gives
+#                          its own, so a queued Release PR update cannot cancel
+#                          it while it waits.
+#
+# Outputs, from release-please, for gating jobs that ship a release:
+#   - release_created      'true' when this run created the release, else 'false'.
+#   - tag_name             The release's tag, e.g. v1.4.2 (unset with no release).
+#   - version              The release's version, e.g. 1.4.2 (unset with no release).
+#   - sha                  The commit the release was tagged at (unset with no release).
+#   - paths_released       JSON array of the package paths released by this run.
+#   - releases             JSON object keyed by package path, each holding that
+#                          release's release_created, tag_name, version and sha
+#                          (manifest mode only, else {}).
+#
+#   In manifest mode the four single-release outputs describe the root package
+#   (path .) only.
+#
+#   A caller gates a job on the release with
+#     if: needs.<job>.outputs.release_created == 'true'
+#   or, for one package in manifest mode,
+#     if: fromJSON(needs.<job>.outputs.releases)['packages/foo'].release_created
 #
 # Auth:
 #   - Default: the automatic GITHUB_TOKEN — fine for repos whose tag is consumed
@@ -35,7 +75,8 @@
 #     release tag can TRIGGER downstream workflows (required when the tag fires
 #     an artifact/deploy pipeline). It also bypasses the GITHUB_TOKEN
 #     PR-creation restriction. The org must expose these secrets and the caller
-#     must forward them with `secrets: inherit`:
+#     must pass them by name under `secrets:` (`secrets: inherit` also works, but
+#     only within the same organization or enterprise):
 #       RELEASE_APP_CLIENT_ID    — GitHub App Client ID
 #       RELEASE_APP_PRIVATE_KEY  — GitHub App private key (PEM)
 # ==============================================================================
@@ -79,6 +120,69 @@ on:
                 type: boolean
                 required: false
                 default: false
+            config-file:
+                description: >-
+                    release-please config file; setting it or manifest-file releases
+                    the packages it lists in manifest mode
+                type: string
+                required: false
+                default: ''
+            manifest-file:
+                description: >-
+                    release-please manifest file; setting it or config-file releases
+                    the packages it lists in manifest mode
+                type: string
+                required: false
+                default: ''
+            skip-github-release:
+                description: Open or update the Release PR only, never creating a tag or GitHub Release
+                type: boolean
+                required: false
+                default: false
+            skip-github-pull-request:
+                description: Tag and release a merged Release PR only, never opening or updating one
+                type: boolean
+                required: false
+                default: false
+            environment:
+                description: The deployment environment the release job runs in; none when empty
+                type: string
+                required: false
+                default: ''
+            concurrency-group:
+                description: The run's concurrency group; release-please-<target-branch> when empty
+                type: string
+                required: false
+                default: ''
+        outputs:
+            release_created:
+                description: "'true' when this run created the release, otherwise 'false'"
+                value: ${{ jobs.release.outputs.release_created }}
+            tag_name:
+                description: The release's tag, unset when no release was created
+                value: ${{ jobs.release.outputs.tag_name }}
+            version:
+                description: The release's version, unset when no release was created
+                value: ${{ jobs.release.outputs.version }}
+            sha:
+                description: The commit the release was tagged at, unset when no release was created
+                value: ${{ jobs.release.outputs.sha }}
+            paths_released:
+                description: JSON array of the package paths this run released
+                value: ${{ jobs.release.outputs.paths_released }}
+            releases:
+                description: >-
+                    JSON object keyed by package path, holding each released package's
+                    release_created, tag_name, version and sha; empty outside
+                    manifest mode
+                value: ${{ jobs.release.outputs.releases }}
+        secrets:
+            RELEASE_APP_CLIENT_ID:
+                description: GitHub App Client ID, required when use-app-token is true
+                required: false
+            RELEASE_APP_PRIVATE_KEY:
+                description: GitHub App private key (PEM), required when use-app-token is true
+                required: false
 
 # ==============================================================================
 # PERMISSIONS
@@ -93,7 +197,7 @@ permissions:
 # Serialise release runs per branch so rapid pushes can't race on the standing
 # Release PR. Never cancel in-flight runs — one may be cutting a tag/release.
 concurrency:
-    group: release-please-${{ inputs.target-branch }}
+    group: ${{ inputs.concurrency-group || format('release-please-{0}', inputs.target-branch) }}
     cancel-in-progress: false
 
 # ==============================================================================
@@ -111,6 +215,18 @@ jobs:
     release:
         name: Release Please
         runs-on: ubuntu-latest
+        environment: ${{ inputs.environment }}
+
+        outputs:
+            release_created: ${{ steps.release-please.outputs.release_created || 'false' }}
+            tag_name: ${{ steps.release-please.outputs.tag_name }}
+            version: ${{ steps.release-please.outputs.version }}
+            sha: ${{ steps.release-please.outputs.sha }}
+            paths_released: ${{ steps.release-please.outputs.paths_released || '[]' }}
+            releases: ${{ steps.releases.outputs.releases || '{}' }}
+
+        env:
+            MANIFEST_MODE: ${{ inputs.config-file != '' || inputs.manifest-file != '' }}
 
         steps:
             -   name: Mint app token
@@ -120,13 +236,48 @@ jobs:
                 with:
                     client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
                     private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-                    owner: ${{ github.repository_owner }}
+                    permission-contents: write
+                    permission-pull-requests: write
 
             -   name: Release Please
+                id: release-please
                 uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5
                 with:
                     token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
-                    release-type: ${{ inputs.release-type }}
-                    versioning-strategy: ${{ inputs.versioning-strategy }}
+                    # A release-type makes the action ignore the config and manifest.
+                    release-type: ${{ env.MANIFEST_MODE != 'true' && inputs.release-type || '' }}
+                    versioning-strategy: ${{ env.MANIFEST_MODE != 'true' && inputs.versioning-strategy || '' }}
                     release-as: ${{ inputs.release-as }}
+                    config-file: ${{ inputs.config-file }}
+                    manifest-file: ${{ inputs.manifest-file }}
                     target-branch: ${{ inputs.target-branch }}
+                    skip-github-release: ${{ inputs.skip-github-release }}
+                    skip-github-pull-request: ${{ inputs.skip-github-pull-request }}
+
+            # The action names a non-root package's outputs <path>--<key>, which a
+            # reusable workflow cannot declare, so they are folded into one object.
+            # Gated on a release because a run that updates the release PR adds its
+            # whole body to the outputs, which can exceed the env var size limit.
+            -   name: Collect releases
+                id: releases
+                if: env.MANIFEST_MODE == 'true' && steps.release-please.outputs.releases_created == 'true'
+                env:
+                    OUTPUTS: ${{ toJSON(steps.release-please.outputs) }}
+                run: |
+                    releases=$(jq -c '
+                        . as $out
+                        | (.paths_released // "[]" | fromjson)
+                        | map(. as $path
+                            | (if $path == "." then "" else $path + "--" end) as $prefix
+                            | {
+                                key: $path,
+                                value: {
+                                    release_created: true,
+                                    tag_name: $out[$prefix + "tag_name"],
+                                    version: $out[$prefix + "version"],
+                                    sha: $out[$prefix + "sha"]
+                                }
+                            })
+                        | from_entries
+                    ' <<<"$OUTPUTS")
+                    echo "releases=$releases" >>"$GITHUB_OUTPUT"
