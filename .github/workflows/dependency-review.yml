@@ -44,5 +44,8 @@ jobs:
                         MPL-2.0, PSF-2.0, Python-2.0, Unlicense, Zlib
                     # Nette offers BSD-3-Clause or the GPL, read here as both.
                     # Sentry's CLI is source-available and only runs in CI.
+                    # The language services are MIT and bundle CC-BY-SA reference data.
                     allow-dependencies-licenses: >-
-                        pkg:composer/nette/schema, pkg:composer/nette/utils, pkg:npm/sentry
+                        pkg:composer/nette/schema, pkg:composer/nette/utils, pkg:npm/sentry,
+                        pkg:npm/vscode-css-languageservice,
+                        pkg:npm/vscode-html-languageservice
