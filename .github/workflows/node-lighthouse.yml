@@ -178,6 +178,11 @@ jobs:
             -   name: Install Chromium
                 run: npx playwright install --with-deps chromium
 
+            # Ubuntu 23.10 and later block the user namespaces Chromium's sandbox runs in.
+            -   name: Allow the Chromium sandbox
+                if: ${{ runner.environment == 'github-hosted' }}
+                run: sudo sysctl -e -w kernel.apparmor_restrict_unprivileged_userns=0
+
             -   name: Build
                 env:
                     NODE_AUTH_TOKEN: ${{ steps.codeartifact.outputs.token || secrets.registry-token }}
