@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.6.0](https://github.com/sinemacula/.github/compare/v3.5.1...v3.6.0) (2027-01-02)
+
+
+### Features
+
+* expose release outputs and support manifest releases ([#141](https://github.com/sinemacula/.github/issues/141)) ([78a8caa](https://github.com/sinemacula/.github/commit/78a8caa4226f428ba6a9331edfb44e9a34ebcba4))
+
 ## [3.5.1](https://github.com/sinemacula/.github/compare/v3.5.0...v3.5.1) (2026-12-30)
 
 
